@@ -148,6 +148,12 @@ public final class LauncherActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout device = Ui.card(this);
+        device.addView(Ui.title(this, "Device compatibility diagnostics"));
+        device.addView(Ui.text(this, DeviceDiagnostics.snapshot(this), 13, Ui.MUTED, false));
+        device.addView(Ui.text(this, "These are read-only measurements. GPU identification uses the system OpenGL renderer string; Vulkan device and driver details still need a native Vulkan probe.", 12, Ui.WARN, false));
+        column.addView(device, Ui.fill(this, 0));
+
         LinearLayout graphics = Ui.card(this);
         graphics.addView(Ui.title(this, "Graphics"));
         int scale = settings.resolutionScale();
