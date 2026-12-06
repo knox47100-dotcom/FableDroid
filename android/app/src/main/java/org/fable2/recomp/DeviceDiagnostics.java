@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Debug;
 import java.util.Locale;
 
 /** Read-only device diagnostics used to establish real low-end compatibility limits. */
@@ -51,6 +52,8 @@ final class DeviceDiagnostics {
             + "\nApp memory class: " + manager.getMemoryClass() + " MiB"
             + "\nApp large memory class: " + manager.getLargeMemoryClass() + " MiB"
             + "\nCurrent Java heap: " + appUsedMiB + " / " + appMaxMiB + " MiB"
+            + "\nProcess PSS: " + (Debug.getPss() / 1024) + " MiB"
+            + "\nNative heap allocated: " + (Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)) + " MiB"
             + "\nAndroid Vulkan feature version: " + version
             + (memory.lowMemory ? "\nAndroid reports LOW MEMORY right now." : "");
     }
