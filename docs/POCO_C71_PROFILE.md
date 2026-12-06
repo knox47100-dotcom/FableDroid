@@ -1,0 +1,45 @@
+# POCO C71 target profile
+
+This is the known target profile for the optimization branch. Values come from
+the user's earlier device diagnostics, not from a fresh run of this branch.
+
+| Item | Recorded value |
+|---|---|
+| Device | POCO C71 |
+| SoC | Unisoc Tiger T615 |
+| GPU | ARM Mali-G57 |
+| Vulkan | 1.3.278 |
+| Vulkan driver identifier | 205524992 |
+| OpenGL ES | 3.2 |
+| GLSL ES | 3.20 |
+| ABI | arm64-v8a |
+| Android | 15 / API 35 |
+| Physical RAM reported | 2788 MiB |
+| Available RAM during that earlier test | 940 MiB |
+| User-reported memory configuration | 3 GB physical + 3 GB virtual |
+
+Virtual/extended memory is not equivalent to physical RAM or GPU memory. The
+940 MiB free figure is a point-in-time measurement and must not be treated as
+the amount available when Fable II starts.
+
+## Profile decisions
+
+- Use Android's system Vulkan driver. Mesa Turnip is a Freedreno driver for
+  Qualcomm Adreno GPUs and must not be selected for Mali.
+- Do not force the renderer switches measured only on Adreno 740 + Turnip v27.
+- Keep 1x internal resolution, MSAA off and two frames in flight as the initial
+  low-end baseline.
+- Default FXAA off outside the validated Adreno 7xx profile; it remains a
+  user-selectable option.
+- Record process PSS and native heap allocation in the launcher diagnostics.
+
+## Validation still required
+
+The recorded Vulkan version does not identify the exact Vulkan driver/device
+properties or supported extensions. A native Vulkan physical-device probe is
+still required before enabling Mali-specific extensions or renderer paths.
+
+No Fable II benchmark has yet been run on this POCO C71. The upstream project's
+8 GB minimum remains unverified and must not be represented as solved by this
+profile. First build and launch, then capture repeatable frame-time and memory
+measurements before attempting deeper renderer changes.
