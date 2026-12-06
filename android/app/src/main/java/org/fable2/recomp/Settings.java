@@ -19,14 +19,18 @@ final class Settings {
     // <internal storage>/gpu_drivers/<BUNDLED_DRIVER>, where the runtime loads it.
     static final String BUNDLED_DRIVER = "turnip27";
 
-    // Tuned defaults for Adreno 7xx (see docs/ANDROID_PERFORMANCE.md). The launcher
-    // writes these on every launch; settings below override some of them.
-    private static final String[][] TUNED = {
+    // Cross-vendor settings with low risk: CPU wait tuning and robust access.
+    // Renderer-specific switches are not forced on Mali/PowerVR/etc. because
+    // their measured gains were established on Adreno 740 + Turnip.
+    private static final String[][] COMMON_TUNED = {
         {"frame_wait_sleep_us", "100"},
         {"posix_precise_wait_sleep", "true"},
         {"game_idle_sleep_us", "100"},
         {"log_gpu_diagnostics", "false"},
         {"vulkan_robust_buffer_access", "true"},
+    };
+    // A/B-tested on Adreno 740 + Turnip v27 only (docs/ANDROID_PERFORMANCE.md).
+    private static final String[][] ADRENO_7XX_TUNED = {
         {"gpu_bulk_type0", "true"},
         {"vulkan_shared_memory_upload_first", "true"},
         {"vulkan_submit_on_primary_buffer_end", "true"},
@@ -44,8 +48,18 @@ final class Settings {
         {"spirv_unsigned_texture_variant", "true"},
         {"present_render_pass_clear", "false"},
     };
-    // Development-only keys removed from the config if a test build left them.
-    private static final String[] REMOVED = { "capture_swap_timing_frames", "vulkan_android_driver_env" };
+    // Remove stale development keys and Adreno-only overrides on other GPUs.
+    private static final String[] REMOVED = {
+        "capture_swap_timing_frames", "vulkan_android_driver_env",
+        "gpu_bulk_type0", "vulkan_shared_memory_upload_first",
+        "vulkan_submit_on_primary_buffer_end", "vulkan_dynamic_rendering",
+        "spirv_split_temp_registers", "vulkan_shared_memory_texel_reads",
+        "spirv_structured_forward_jumps", "spirv_implicit_lod_sampling_1d",
+        "spirv_allow_contraction_pixel", "spirv_allow_contraction_vertex",
+        "spirv_relaxed_precision_pixel", "tessellation_factor_cap",
+        "spirv_unconditional_unsigned_sample", "spirv_gamma_only_branch",
+        "spirv_unsigned_texture_variant", "present_render_pass_clear"
+    };
 
     static final int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_OFF = 2;
 
@@ -103,7 +117,10 @@ final class Settings {
     /** Writes the managed keys into fable_2.toml, keeping every other line. */
     void writeGameConfig(File storage) throws IOException {
         LinkedHashMap<String, String> managed = new LinkedHashMap<>();
-        for (String[] kv : TUNED) managed.put(kv[0], kv[1]);
+        for (String[] kv : COMMON_TUNED) managed.put(kv[0], kv[1]);
+        boolean adreno7xx = DriverPolicy.family(GpuDetector.renderer()).equals("Adreno 7xx");
+        if (adreno7xx)
+            for (String[] kv : ADRENO_7XX_TUNED) managed.put(kv[0], kv[1]);
         int scale = resolutionScale();
         managed.put("draw_resolution_scale_x", Integer.toString(scale));
         managed.put("draw_resolution_scale_y", Integer.toString(scale));
@@ -124,6 +141,8 @@ final class Settings {
             }
         }
         Set<String> removed = new HashSet<>(Arrays.asList(REMOVED));
+        if (adreno7xx)
+            for (String[] kv : ADRENO_7XX_TUNED) removed.remove(kv[0]);
         Set<String> written = new HashSet<>();
         List<String> out = new ArrayList<>();
         boolean inTable = false;
