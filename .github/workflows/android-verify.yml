@@ -34,12 +34,23 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - name: Verify APK contains native runtime
         run: |
-          APK=android/app/build/outputs/apk/debug/Fable2-Android-0.6.3-beta-debug.apk
-          test -s "$APK"
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(main|rexruntime|rexgpu-xenos|SDL3)\\.so'
-          SIZE=$(stat -c%s "$APK")
-          echo "APK size: $SIZE bytes"
-          test "$SIZE" -gt 30000000
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("android/app/build/outputs/apk/debug/Fable2-Android-0.6.3-beta-debug.apk")
+          assert apk.is_file() and apk.stat().st_size > 30_000_000, f"APK missing or unexpectedly small: {apk}"
+          with ZipFile(apk) as package:
+              names = set(package.namelist())
+          required = {
+              "lib/arm64-v8a/libmain.so",
+              "lib/arm64-v8a/librexruntime.so",
+              "lib/arm64-v8a/librexgpu-xenos.so",
+              "lib/arm64-v8a/libSDL3.so",
+          }
+          missing = sorted(required - names)
+          assert not missing, f"APK is missing native runtime libraries: {missing}"
+          print(f"Verified native runtime in {apk}: {apk.stat().st_size} bytes")
+          PY
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
