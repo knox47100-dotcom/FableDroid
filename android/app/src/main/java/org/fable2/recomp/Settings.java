@@ -89,7 +89,7 @@ final class Settings {
             GpuDetector.renderer());
     }
     void setDriver(String id) { prefs.edit().putString("gpu_driver", id).apply(); }
-    boolean logFps() { return prefs.getBoolean("log_fps", false); }
+    boolean logFps() { return prefs.getBoolean("log_fps", true); }
     int touchMode() { return prefs.getInt("touch_mode", TOUCH_AUTO); }
     float touchOpacity() { return prefs.getFloat("touch_opacity", 0.6f); }
     float touchScale() { return prefs.getFloat("touch_scale", 1f); }
