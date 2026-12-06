@@ -3,6 +3,14 @@
 This branch investigates whether FableDroid can be made more compatible with
 low-memory Android devices using the Unisoc T615 class of hardware.
 
+## Known target data
+
+The earlier POCO C71 diagnostics recorded an ARM Mali-G57, Vulkan 1.3.278,
+OpenGL ES 3.2, Android 15 / API 35, arm64-v8a and 2788 MiB reported physical
+RAM. See [POCO_C71_PROFILE.md](POCO_C71_PROFILE.md) for the complete recorded
+profile and limitations. These are prior measurements, not a fresh benchmark
+of the current branch.
+
 ## Hardware constraints to verify
 
 Do not assume the exact GPU model or Vulkan feature set from the SoC name alone.
