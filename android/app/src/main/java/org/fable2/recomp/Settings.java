@@ -71,7 +71,10 @@ final class Settings {
     boolean tripleBuffering() { return prefs.getBoolean("triple_buffering", false); }
     boolean skipIntros() { return prefs.getBoolean("skip_intros", false); }
     boolean lowLatency() { return prefs.getBoolean("low_latency", true); }
-    boolean fxaa() { return prefs.getBoolean("fxaa", true); }
+    // FXAA adds a full-screen post-process pass. Keep it off by default on
+    // non-Adreno-7xx devices; users can still enable it in Graphics settings.
+    boolean fxaa() { return prefs.getBoolean("fxaa",
+        DriverPolicy.family(GpuDetector.renderer()).equals("Adreno 7xx")); }
     boolean fineFoliage() { return prefs.getBoolean("fine_foliage", true); }
     String driver() {
         return DriverPolicy.select(prefs.getString("gpu_driver", null),
