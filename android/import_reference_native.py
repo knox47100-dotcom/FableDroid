@@ -61,7 +61,7 @@ def main() -> None:
         DEST.mkdir(parents=True, exist_ok=True)
         for name, member in members.items():
             data = apk.read(member)
-            if len(data) < 20 or data[:4] != b"\\x7fELF":
+            if len(data) < 20 or data[:4] != bytes((127, 69, 76, 70)):
                 raise SystemExit(
                     f"Invalid ELF shared library in reference APK: {name}; "
                     f"size={len(data)}, header={data[:20].hex()}"
