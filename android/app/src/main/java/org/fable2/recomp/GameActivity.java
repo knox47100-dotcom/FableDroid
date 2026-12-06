@@ -12,6 +12,7 @@ import org.libsdl.app.SDLControllerManager;
 
 public final class GameActivity extends SDLActivity {
     private TouchControls touchControls;
+    private PerformanceMonitor performanceMonitor;
     private Map<Integer, Integer> buttonMap;
     private int touchMode;
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
@@ -22,6 +23,8 @@ public final class GameActivity extends SDLActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        performanceMonitor = new PerformanceMonitor(this);
+        performanceMonitor.start();
         Settings settings = new Settings(this);
         buttonMap = settings.buttonMap();
         touchMode = BuildConfig.DEBUG && getIntent().getBooleanExtra("benchmark", false)
@@ -35,12 +38,18 @@ public final class GameActivity extends SDLActivity {
         }
     }
     @Override protected void onDestroy() {
+        if (performanceMonitor != null) performanceMonitor.stop();
         if (touchControls != null) getSystemService(InputManager.class).unregisterInputDeviceListener(deviceListener);
         super.onDestroy();
     }
     @Override protected void onPause() {
         if (touchControls != null) touchControls.releaseAll();
+        if (performanceMonitor != null) performanceMonitor.stop();
         super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (performanceMonitor != null) performanceMonitor.start();
     }
 
     // Auto: touch controls only without a physical gamepad. Handhelds with
