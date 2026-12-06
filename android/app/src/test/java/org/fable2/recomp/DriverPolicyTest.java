@@ -17,9 +17,12 @@ public class DriverPolicyTest {
         assertEquals("turnip27", DriverPolicy.select(null, null, "Adreno (TM) 740"));
         assertEquals("", DriverPolicy.select(null, false, "Adreno (TM) 740"));
         assertEquals("", DriverPolicy.select("", null, "Adreno (TM) 740"));
-        assertEquals("turnip27", DriverPolicy.select("turnip27", null, "Adreno (TM) 830"));
+        assertEquals("", DriverPolicy.select("turnip27", null, "Adreno (TM) 830"));
+        assertEquals("", DriverPolicy.select("turnip27", null, "Mali-G57"));
+        assertEquals("", DriverPolicy.select("turnip27", null, "Immortalis-G720"));
         String downloaded = "download-" + "a".repeat(64);
         assertEquals(downloaded, DriverPolicy.select(downloaded, null, "Adreno (TM) 830"));
+        assertEquals("", DriverPolicy.select(downloaded, null, "Mali-G57"));
         assertEquals("", DriverPolicy.select("../bad", null, "Adreno (TM) 830"));
     }
     @Test public void recommendationsCoverOtherFamilies() {
