@@ -189,7 +189,7 @@ final class Settings {
         // Android's native default already skips morphing; write it explicitly
         // and disable the realtime path that otherwise allocates uncompressed
         // render targets.
-        writeLowMemoryPatchConfig(storage);
+        if (lowMemoryDevice) writeLowMemoryPatchConfig(storage);
     }
 
     private static void writeLowMemoryPatchConfig(File storage) throws IOException {
