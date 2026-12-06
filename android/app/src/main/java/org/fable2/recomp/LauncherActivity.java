@@ -180,6 +180,9 @@ public final class LauncherActivity extends Activity {
         graphics.addView(Ui.row(this, "Low latency mode",
             "Stops the game queuing frames ahead of the GPU: about 15 ms less input lag. With the current renderer it costs no measurable frame rate. Recommended.",
             Ui.toggle(this, settings.lowLatency(), on -> settings.put("low_latency", on))));
+        graphics.addView(Ui.row(this, "Record performance diagnostics",
+            "Logs guest FPS every 5 seconds. During gameplay, a CSV report also records available RAM, process memory and Android thermal status in Android/data/org.fable2.recomp/files/performance. It does not change game performance settings.",
+            Ui.toggle(this, settings.logFps(), on -> settings.put("log_fps", on))));
         column.addView(graphics);
 
         LinearLayout controls = Ui.card(this);
