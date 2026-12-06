@@ -23,9 +23,11 @@ public final class GameActivity extends SDLActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        performanceMonitor = new PerformanceMonitor(this);
-        performanceMonitor.start();
         Settings settings = new Settings(this);
+        if (settings.logFps()) {
+            performanceMonitor = new PerformanceMonitor(this);
+            performanceMonitor.start();
+        }
         buttonMap = settings.buttonMap();
         touchMode = BuildConfig.DEBUG && getIntent().getBooleanExtra("benchmark", false)
             ? Settings.TOUCH_ALWAYS : settings.touchMode();
