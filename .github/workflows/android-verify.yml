@@ -25,11 +25,21 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-35 build-tools;35.0.0"
+      - name: Stage verified native runtime from official release
+        run: python3 android/import_reference_native.py
       - name: Run unit tests and build APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify APK contains native runtime
+        run: |
+          APK=android/app/build/outputs/apk/debug/Fable2-Android-0.6.3-beta-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(main|rexruntime|rexgpu-xenos|SDL3)\\.so'
+          SIZE=$(stat -c%s "$APK")
+          echo "APK size: $SIZE bytes"
+          test "$SIZE" -gt 30000000
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
