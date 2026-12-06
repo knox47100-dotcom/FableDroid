@@ -38,7 +38,8 @@ a disc image (ISO) of a supported version, and the launcher installs it on the d
 - Anti-aliasing (MSAA) on/off.
 - Triple buffering on/off.
 - GPU driver manager on the opening screen: bundled/system selection, plus verified Turnip downloads and automatic installation.
-- Tuned renderer defaults for Adreno, written to the game config on every launch.
+- GPU-family-aware renderer profiles: Adreno 7xx benchmark switches are applied only to that family; other GPUs keep a conservative cross-vendor configuration and use the Android system driver.
+- The launcher diagnostics show the detected system renderer, selected driver, Android version, ABI and memory class. OpenGL renderer identification is not a substitute for Vulkan physical-device capability enumeration.
 
 **Controls**
 - Physical gamepads work out of the box (built-in handheld controls, Bluetooth and USB pads).
