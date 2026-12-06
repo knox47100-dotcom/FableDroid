@@ -274,6 +274,10 @@ public final class LauncherActivity extends Activity {
         try { settings.writeGameConfig(root()); }
         catch (IOException error) { toast("Could not save settings: " + error.getMessage()); return; }
         startActivity(new Intent(this, GameActivity.class));
+        // The launcher contains a sizeable view tree (diagnostics, settings,
+        // scroll views and controls). It is not needed while SDL runs; finish
+        // it so Android can reclaim that Java-side memory during gameplay.
+        finish();
     }
 
     private void pick(int request) {
