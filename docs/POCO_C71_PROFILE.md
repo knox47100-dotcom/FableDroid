@@ -46,3 +46,21 @@ No Fable II benchmark has yet been run on this POCO C71. The upstream project's
 8 GB minimum remains unverified and must not be represented as solved by this
 profile. First build and launch, then capture repeatable frame-time and memory
 measurements before attempting deeper renderer changes.
+
+## Low-memory profile (added 2026-12-06)
+
+The Android launcher now detects devices with 4 GiB or less of physical RAM
+and applies two conservative memory settings before starting the native game:
+
+- `vulkan_max_frames_in_flight = 1`, reducing the number of queued frames and
+  associated in-flight render resources (may reduce throughput or cause more
+  visible pacing on some drivers).
+- In `fable2_config.toml [patches]`, set
+  `realtime_texture_morphing = false` and
+  `disable_texture_morphing = true`. This avoids the extra uncompressed
+  hero/dog morph render targets; the trade-off is that aging, morality and scar
+  texture morphs are not shown. Base character textures remain in use.
+
+The launcher preserves other entries in `fable2_config.toml`. These changes
+are configuration-level reductions, not a measured reduction in total game
+RAM. Their effect and visual stability still require an on-device test.
