@@ -47,20 +47,19 @@ No Fable II benchmark has yet been run on this POCO C71. The upstream project's
 profile. First build and launch, then capture repeatable frame-time and memory
 measurements before attempting deeper renderer changes.
 
-## Low-memory profile (added 2026-12-06)
+## Low-memory profile (updated 2026-12-06)
 
-The Android launcher now detects devices with 4 GiB or less of physical RAM
-and applies two conservative memory settings before starting the native game:
+The launcher detects devices with 4 GiB or less of physical RAM and limits
+`vulkan_max_frames_in_flight` to 1. This reduces the number of queued frames
+and may reduce transient render-resource pressure, but can affect frame pacing.
+There is no POCO C71 measurement proving a total-RAM reduction yet.
 
-- `vulkan_max_frames_in_flight = 1`, reducing the number of queued frames and
-  associated in-flight render resources (may reduce throughput or cause more
-  visible pacing on some drivers).
-- In `fable2_config.toml [patches]`, set
-  `realtime_texture_morphing = false` and
-  `disable_texture_morphing = true`. This avoids the extra uncompressed
-  hero/dog morph render targets; the trade-off is that aging, morality and scar
-  texture morphs are not shown. Base character textures remain in use.
+The launcher does **not** force texture-morphing patches. The earlier experiment
+that wrote `realtime_texture_morphing = false` and
+`disable_texture_morphing = true` was removed because it could suppress
+character aging, morality and scar appearance without a measured RAM benefit.
+The native Android default remains in control of those features.
 
-The launcher preserves other entries in `fable2_config.toml`. These changes
-are configuration-level reductions, not a measured reduction in total game
-RAM. Their effect and visual stability still require an on-device test.
+Next optimization work should be driven by on-device PSS/native-heap and
+frame-time captures. Do not enable Adreno/Turnip-specific renderer flags on the
+Mali-G57 without device-specific validation.
