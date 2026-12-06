@@ -175,6 +175,18 @@ final class Settings {
         if (!partial.renameTo(config)) { partial.delete(); throw new IOException("Cannot write fable_2.toml"); }
     }
 
+    /** Removes only the bundled Adreno driver copy when running on another GPU family. */
+    static void removeBundledDriver(Context context) {
+        File dir = new File(context.getFilesDir(), "gpu_drivers/" + BUNDLED_DRIVER);
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                if (file.isFile()) file.delete();
+            }
+        }
+        dir.delete();
+    }
+
     /** Copies the bundled GPU driver to internal storage when missing or outdated. */
     static void installBundledDriver(Context context) throws IOException {
         AssetManager assets = context.getAssets();
