@@ -61,8 +61,16 @@ def main() -> None:
         DEST.mkdir(parents=True, exist_ok=True)
         for name, member in members.items():
             data = apk.read(member)
-            if len(data) < 20 or data[:5] != b"\\x7fELF\\x02":
-                raise SystemExit(f"Invalid ELF64 shared library in reference APK: {name}")
+            if len(data) < 20 or data[:4] != b"\\x7fELF":
+                raise SystemExit(
+                    f"Invalid ELF shared library in reference APK: {name}; "
+                    f"size={len(data)}, header={data[:20].hex()}"
+                )
+            if data[4] != 2:
+                raise SystemExit(
+                    f"Non-ELF64 library in ARM64 directory: {name}; "
+                    f"EI_CLASS={data[4]}, header={data[:20].hex()}"
+                )
             machine = int.from_bytes(data[18:20], "little")
             if machine != 183:  # EM_AARCH64
                 raise SystemExit(f"Non-ARM64 library in reference APK: {name} (e_machine={machine})")
