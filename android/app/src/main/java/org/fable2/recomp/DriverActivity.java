@@ -78,7 +78,10 @@ public final class DriverActivity extends Activity {
         dialog.show();
     }
     private void choice(String label,String id) {
-        Button b=Ui.secondary(this,label+(settings.driver().equals(id)?" ✓":"")); content.addView(b);
+        Button b=Ui.secondary(this,label+(settings.driver().equals(id)?" ✓":""));
+        boolean compatible = id.isEmpty() || DriverPolicy.select(id, null, GpuDetector.renderer()).equals(id);
+        b.setEnabled(compatible);
+        content.addView(b);
         b.setOnClickListener(v->{if(worker!=null && worker.isAlive())return; settings.setDriver(id);render();});
     }
     interface Job { void run() throws Exception; }
