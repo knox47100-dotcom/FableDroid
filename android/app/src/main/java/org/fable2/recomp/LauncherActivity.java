@@ -38,7 +38,10 @@ public final class LauncherActivity extends Activity {
         getWindow().setNavigationBarColor(Ui.BACKGROUND);
         new Thread(() -> {
             try {
-                Settings.installBundledDriver(this);
+                // Turnip is Freedreno/Adreno-only. Do not copy its large native
+                // library into private storage on Mali and other non-Adreno GPUs.
+                if (DriverPolicy.family(GpuDetector.renderer()).equals("Adreno 7xx"))
+                    Settings.installBundledDriver(this);
                 if (BuildConfig.DEBUG && getIntent().getBooleanExtra("benchmark", false))
                     runOnUiThread(() -> { if (!isFinishing() && !isDestroyed() && gameReady())
                         startActivity(new Intent(this, GameActivity.class).putExtra("benchmark", true)); });
