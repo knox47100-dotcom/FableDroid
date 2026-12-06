@@ -41,9 +41,9 @@ final class DeviceDiagnostics {
             : "Conservative cross-vendor profile";
         String driver = new Settings(context).driver();
         return "GPU (OpenGL system renderer): " + (gpu.isEmpty() ? "unknown" : gpu)
-            + "\\nGPU family: " + family
-            + "\\nRenderer profile: " + profile
-            + "\\nSelected Vulkan driver: " + (driver.isEmpty() ? "Android system driver" : driver)
+            + "\nGPU family: " + family
+            + "\nRenderer profile: " + profile
+            + "\nSelected Vulkan driver: " + (driver.isEmpty() ? "Android system driver" : driver)
             + "\nAndroid: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
             + "\nABI: " + (Build.SUPPORTED_ABIS.length == 0 ? "unknown" : Build.SUPPORTED_ABIS[0])
             + "\nPhysical RAM: " + totalRamMiB + " MiB"
