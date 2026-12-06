@@ -22,7 +22,6 @@ final class Settings {
     // Conservative settings that do not depend on the GPU family.
     private static final String[][] COMMON_TUNED = {
         {"log_gpu_diagnostics", "false"},
-        {"vulkan_robust_buffer_access", "true"},
     };
     // A/B-tested on Adreno 740 + Turnip v27 only (docs/ANDROID_PERFORMANCE.md).
     // This includes CPU wait tuning: Android scheduler granularity differs by device.
@@ -30,6 +29,7 @@ final class Settings {
         {"frame_wait_sleep_us", "100"},
         {"posix_precise_wait_sleep", "true"},
         {"game_idle_sleep_us", "100"},
+        {"vulkan_robust_buffer_access", "true"},
         {"gpu_bulk_type0", "true"},
         {"vulkan_shared_memory_upload_first", "true"},
         {"vulkan_submit_on_primary_buffer_end", "true"},
@@ -51,7 +51,7 @@ final class Settings {
     private static final String[] REMOVED = {
         "capture_swap_timing_frames", "vulkan_android_driver_env",
         "frame_wait_sleep_us", "posix_precise_wait_sleep", "game_idle_sleep_us",
-        "gpu_bulk_type0", "vulkan_shared_memory_upload_first",
+        "vulkan_robust_buffer_access", "gpu_bulk_type0", "vulkan_shared_memory_upload_first",
         "vulkan_submit_on_primary_buffer_end", "vulkan_dynamic_rendering",
         "spirv_split_temp_registers", "vulkan_shared_memory_texel_reads",
         "spirv_structured_forward_jumps", "spirv_implicit_lod_sampling_1d",
