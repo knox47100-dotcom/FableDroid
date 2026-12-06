@@ -4,9 +4,6 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.Debug;
-import android.os.Environment;
-import android.os.StatFs;
 import java.util.Locale;
 
 /** Read-only device diagnostics used to establish real low-end compatibility limits. */
@@ -38,7 +35,15 @@ final class DeviceDiagnostics {
         String version = vulkanVersion == 0 ? "not reported by Android" :
             String.format(Locale.ROOT, "%d.%d", (vulkanVersion >>> 22) & 0x7f, (vulkanVersion >>> 12) & 0x3ff);
 
+        String family = DriverPolicy.family(gpu);
+        String profile = family.equals("Adreno 7xx")
+            ? "Adreno 7xx benchmark profile"
+            : "Conservative cross-vendor profile";
+        String driver = new Settings(context).driver();
         return "GPU (OpenGL system renderer): " + (gpu.isEmpty() ? "unknown" : gpu)
+            + "\\nGPU family: " + family
+            + "\\nRenderer profile: " + profile
+            + "\\nSelected Vulkan driver: " + (driver.isEmpty() ? "Android system driver" : driver)
             + "\nAndroid: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
             + "\nABI: " + (Build.SUPPORTED_ABIS.length == 0 ? "unknown" : Build.SUPPORTED_ABIS[0])
             + "\nPhysical RAM: " + totalRamMiB + " MiB"
