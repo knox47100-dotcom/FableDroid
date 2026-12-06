@@ -26,11 +26,14 @@ the amount available when Fable II starts.
 
 - Use Android's system Vulkan driver. Mesa Turnip is a Freedreno driver for
   Qualcomm Adreno GPUs and must not be selected for Mali.
-- Do not force the renderer switches measured only on Adreno 740 + Turnip v27.
+- Do not force the renderer switches or CPU wait timings measured only on Adreno
+  740 + Turnip v27.
 - Keep 1x internal resolution, MSAA off and two frames in flight as the initial
   low-end baseline.
 - Default FXAA off outside the validated Adreno 7xx profile; it remains a
   user-selectable option.
+- Skip copying the bundled Turnip library to private storage on Mali and remove
+  an existing unused bundled copy.
 - Record process PSS and native heap allocation in the launcher diagnostics.
 
 ## Validation still required
