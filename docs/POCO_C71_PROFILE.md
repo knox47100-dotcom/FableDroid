@@ -54,6 +54,12 @@ The launcher detects devices with 4 GiB or less of physical RAM and limits
 and may reduce transient render-resource pressure, but can affect frame pacing.
 There is no POCO C71 measurement proving a total-RAM reduction yet.
 
+When Play starts, the launcher Activity now finishes after opening the SDL game
+Activity. This releases the launcher's diagnostics/settings view tree instead
+of keeping it alive underneath gameplay. The expected saving is limited to
+Android-side UI memory; it does not reduce the game's native guest RAM or GPU
+allocations and has not yet been measured on the POCO C71.
+
 The launcher does **not** force texture-morphing patches. The earlier experiment
 that wrote `realtime_texture_morphing = false` and
 `disable_texture_morphing = true` was removed because it could suppress
