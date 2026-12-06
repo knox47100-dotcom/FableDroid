@@ -69,3 +69,36 @@ The native Android default remains in control of those features.
 Next optimization work should be driven by on-device PSS/native-heap and
 frame-time captures. Do not enable Adreno/Turnip-specific renderer flags on the
 Mali-G57 without device-specific validation.
+
+
+## Gameplay measurement build (2026-12-06)
+
+The launcher now exposes **Record performance diagnostics** (enabled by default).
+When enabled, the game config asks the native guest FPS logger to report every
+5 seconds. The Android activity also writes a low-overhead CSV session report
+every 5 seconds while gameplay is in the foreground:
+
+- available and total Android RAM, plus Android's low-memory flag;
+- process PSS and native heap allocation;
+- Java heap use and maximum;
+- Android thermal status (when available);
+- battery temperature and charge level (battery temperature is only a rough
+  heat indicator, not a direct SoC temperature measurement).
+
+Reports are written to
+`Android/data/org.fable2.recomp/files/performance/`. Sampling pauses when the
+game activity is backgrounded and resumes when it returns. This is measurement
+instrumentation, not an FPS optimization; it helps distinguish memory pressure
+and thermal throttling from rendering/CPU bottlenecks. The logger is opt-in via
+the launcher setting and does not change clocks, GPU driver selection, or
+rendering quality.
+
+### Important optimization boundary
+
+The Android package currently stages the official prebuilt ARM64 native runtime.
+The Android Java launcher/configuration and the app-side recompiled code can be
+changed in this repository, but changes to renderer internals only help the APK
+if the corresponding native library is rebuilt and packaged. Do not claim that
+a native renderer optimization has shipped merely because a C++ source file or
+configuration experiment exists. Mali-G57-specific renderer work must be
+measured on the POCO C71 before being enabled by default.
