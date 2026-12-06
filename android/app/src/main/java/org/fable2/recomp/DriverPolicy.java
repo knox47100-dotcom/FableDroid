@@ -44,8 +44,19 @@ final class DriverPolicy {
     }
 
     static String select(String explicit, Boolean legacyBundled, String renderer) {
-        if (explicit != null && (explicit.isEmpty() || explicit.equals("turnip27")
-                || explicit.matches("download-[a-f0-9]{64}"))) return explicit;
+        String family = family(renderer);
+        // Turnip is a Mesa Freedreno driver for Qualcomm Adreno, never Mali.
+        // Ignore stale/manual selections from other GPU families and use Android's system driver.
+        if (!family.startsWith("Adreno")) return "";
+        if (explicit != null) {
+            if (explicit.isEmpty()) return "";
+            if (explicit.equals("turnip27"))
+                return family.equals("Adreno 7xx") ? explicit : "";
+            if (explicit.matches("download-[a-f0-9]{64}")
+                    && (family.equals("Adreno 6xx") || family.equals("Adreno 7xx")
+                        || family.equals("Adreno 8xx"))) return explicit;
+            return "";
+        }
         if (Boolean.FALSE.equals(legacyBundled)) return "";
         return defaultDriver(renderer);
     }
