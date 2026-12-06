@@ -42,6 +42,8 @@ public final class LauncherActivity extends Activity {
                 // library into private storage on Mali and other non-Adreno GPUs.
                 if (DriverPolicy.family(GpuDetector.renderer()).equals("Adreno 7xx"))
                     Settings.installBundledDriver(this);
+                else
+                    Settings.removeBundledDriver(this);
                 if (BuildConfig.DEBUG && getIntent().getBooleanExtra("benchmark", false))
                     runOnUiThread(() -> { if (!isFinishing() && !isDestroyed() && gameReady())
                         startActivity(new Intent(this, GameActivity.class).putExtra("benchmark", true)); });
