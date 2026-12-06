@@ -1,5 +1,6 @@
 package org.fable2.recomp;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.AssetManager;
@@ -64,7 +65,13 @@ final class Settings {
     static final int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_OFF = 2;
 
     private final SharedPreferences prefs;
-    Settings(Context context) { prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private final boolean lowMemoryDevice;
+    Settings(Context context) {
+        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        ((ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        lowMemoryDevice = memory.totalMem <= 4L * 1024L * 1024L * 1024L;
+    }
 
     int resolutionScale() { return prefs.getInt("resolution_scale", 1); }
     boolean msaa() { return prefs.getBoolean("msaa", false); }
@@ -128,7 +135,10 @@ final class Settings {
         managed.put("draw_resolution_scale_x", Integer.toString(scale));
         managed.put("draw_resolution_scale_y", Integer.toString(scale));
         managed.put("fable2_disable_msaa", msaa() ? "false" : "true");
-        managed.put("vulkan_max_frames_in_flight", tripleBuffering() ? "3" : "2");
+        // One frame in flight reduces queued render resources on devices with
+        // <=4 GiB physical RAM. It may trade some throughput for lower memory use.
+        managed.put("vulkan_max_frames_in_flight",
+            lowMemoryDevice ? "1" : (tripleBuffering() ? "3" : "2"));
         managed.put("fable2_skip_intros", skipIntros() ? "true" : "false");
         managed.put("guest_max_frames_ahead", lowLatency() ? "1" : "0");
         managed.put("swap_post_effect", fxaa() ? "\"fxaa\"" : "\"none\"");
@@ -173,6 +183,76 @@ final class Settings {
             for (String line : out) w.write(line + "\n");
         }
         if (!partial.renameTo(config)) { partial.delete(); throw new IOException("Cannot write fable_2.toml"); }
+
+        // The native recomp has a separate config file. Avoid the GPU-side
+        // uncompressed hero/dog morph textures on low-memory Android devices.
+        // Android's native default already skips morphing; write it explicitly
+        // and disable the realtime path that otherwise allocates uncompressed
+        // render targets.
+        writeLowMemoryPatchConfig(storage);
+    }
+
+    private static void writeLowMemoryPatchConfig(File storage) throws IOException {
+        File config = new File(storage, "fable2_config.toml");
+        List<String> lines = new ArrayList<>();
+        if (config.isFile()) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(config), StandardCharsets.UTF_8))) {
+                for (String line; (line = reader.readLine()) != null; ) lines.add(line);
+            }
+        }
+
+        List<String> out = new ArrayList<>();
+        boolean inPatches = false;
+        boolean foundPatches = false;
+        boolean wroteRealtime = false;
+        boolean wroteDisable = false;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("[")) {
+                if (inPatches) {
+                    if (!wroteRealtime) out.add("realtime_texture_morphing = false");
+                    if (!wroteDisable) out.add("disable_texture_morphing = true");
+                }
+                inPatches = "[patches]".equals(trimmed);
+                if (inPatches) foundPatches = true;
+            }
+            if (inPatches && !trimmed.startsWith("#")) {
+                int eq = trimmed.indexOf('=');
+                if (eq > 0) {
+                    String key = trimmed.substring(0, eq).trim();
+                    if ("realtime_texture_morphing".equals(key)) {
+                        if (!wroteRealtime) out.add("realtime_texture_morphing = false");
+                        wroteRealtime = true;
+                        continue;
+                    }
+                    if ("disable_texture_morphing".equals(key)) {
+                        if (!wroteDisable) out.add("disable_texture_morphing = true");
+                        wroteDisable = true;
+                        continue;
+                    }
+                }
+            }
+            out.add(line);
+        }
+        if (inPatches) {
+            if (!wroteRealtime) out.add("realtime_texture_morphing = false");
+            if (!wroteDisable) out.add("disable_texture_morphing = true");
+        } else if (!foundPatches) {
+            if (!out.isEmpty() && !out.get(out.size() - 1).isEmpty()) out.add("");
+            out.add("[patches]");
+            out.add("realtime_texture_morphing = false");
+            out.add("disable_texture_morphing = true");
+        }
+
+        File partial = new File(storage, "fable2_config.toml.writing");
+        try (Writer writer = new OutputStreamWriter(new FileOutputStream(partial), StandardCharsets.UTF_8)) {
+            for (String line : out) writer.write(line + "\n");
+        }
+        if (!partial.renameTo(config)) {
+            partial.delete();
+            throw new IOException("Cannot write fable2_config.toml");
+        }
     }
 
     /** Removes only the bundled Adreno driver copy when running on another GPU family. */
