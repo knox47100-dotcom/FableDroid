@@ -44,79 +44,152 @@ final class XisoReader {
     private final long descriptorOffset;
     private final long rootSector, rootSize;
 
+    private static final class DescriptorCandidate {
+        final long partition, descriptorOffset, rootSector, rootSize;
+        DescriptorCandidate(long partition, long descriptorOffset, long rootSector, long rootSize) {
+            this.partition = partition;
+            this.descriptorOffset = descriptorOffset;
+            this.rootSector = rootSector;
+            this.rootSize = rootSize;
+        }
+    }
+
     XisoReader(FileChannel channel) throws IOException {
         this.channel = channel;
         this.imageSize = channel.size();
-        long foundPartition = -1;
-        long foundDescriptorOffset = -1;
-        long foundRootSector = 0;
-        long foundRootSize = 0;
+
+        DescriptorCandidate selected = null;
         String rejectedDescriptor = null;
+        java.util.HashSet<Long> testedHeaders = new java.util.HashSet<>();
 
-        for (long candidate : PARTITIONS) {
+        // Prefer the layouts used by common Xbox images, but do not assume
+        // XGD2 always starts at 0xFD90000: some mastered dumps vary.
+        long[] preferredPartitions = { 0L, 0xFD90000L, 0x2080000L, 0x89D80000L, 0x18300000L };
+        for (long base : preferredPartitions) {
             long header;
-            try { header = Math.addExact(candidate, 32L * SECTOR); }
+            try { header = Math.addExact(base, 32L * SECTOR); }
             catch (ArithmeticException overflow) { continue; }
-            if (!rangeInsideImage(header, SECTOR)) continue;
-            ByteBuffer b = read(header, SECTOR);
-            boolean match = true;
-            for (int i = 0; i < MAGIC.length && match; ++i) match = b.get(i) == MAGIC[i];
-            if (!match) continue;
-            boolean trailingMagic = true;
-            for (int i = 0; i < MAGIC.length && trailingMagic; ++i)
-                trailingMagic = b.get(0x7EC + i) == MAGIC[i];
-            if (!trailingMagic) {
-                rejectedDescriptor = "signature at 0x" + Long.toHexString(header)
-                    + " has no matching trailing XDVDFS signature at +0x7EC";
-                continue;
-            }
-            long candidateRootSector = b.getInt(20) & 0xFFFFFFFFL;
-            long candidateRootSize = b.getInt(24) & 0xFFFFFFFFL;
-            if (candidateRootSize == 0 || (candidateRootSize % SECTOR) != 0
-                    || candidateRootSize > MAX_DIRECTORY_BYTES) {
-                rejectedDescriptor = "descriptor at 0x" + Long.toHexString(header)
-                    + " has implausible root table size " + candidateRootSize;
-                continue;
-            }
-            long candidateRootOffset;
-            try { candidateRootOffset = Math.addExact(candidate,
-                    Math.multiplyExact(candidateRootSector, (long) SECTOR)); }
-            catch (ArithmeticException overflow) {
-                rejectedDescriptor = "root sector overflows image offset at descriptor 0x" + Long.toHexString(header);
-                continue;
-            }
-            if (!rangeInsideImage(candidateRootOffset, candidateRootSize)) {
-                rejectedDescriptor = "root table is outside image: partition=0x" + Long.toHexString(candidate)
-                    + ", rootSector=" + candidateRootSector + ", rootSize=" + candidateRootSize
-                    + ", rootOffset=0x" + Long.toHexString(candidateRootOffset);
-                continue;
-            }
-            foundPartition = candidate;
-            foundDescriptorOffset = header;
-            foundRootSector = candidateRootSector;
-            foundRootSize = candidateRootSize;
-            break;
+            testedHeaders.add(header);
+            DescriptorCandidate candidate = probeDescriptor(header, base);
+            if (candidate != null) { selected = candidate; break; }
+            if (hasMagicAt(header)) rejectedDescriptor = "descriptor candidate at 0x"
+                + Long.toHexString(header) + " did not have a valid root table";
         }
-        if (foundPartition < 0) throw new IOException("No valid XDVDFS volume descriptor found at known game-partition offsets"
-            + (rejectedDescriptor == null ? "" : "; rejected candidate: " + rejectedDescriptor));
-        this.partition = foundPartition;
-        this.descriptorOffset = foundDescriptorOffset;
-        this.rootSector = foundRootSector;
-        this.rootSize = foundRootSize;
 
-        if (rootSize != 0) {
-            long rootOffset = sectorOffset(rootSector, "root directory");
-            requireImageRange(rootOffset, rootSize, "root directory table");
-            ByteBuffer rootProbe = read(rootOffset, (int) Math.min(16L, rootSize));
-            boolean allZero = true;
-            for (int i = 0; i < rootProbe.limit(); ++i) allZero &= rootProbe.get(i) == 0;
-            if (allZero) throw new IOException("XDVDFS descriptor found but root directory table is zero-filled: "
-                + "partition=0x" + Long.toHexString(partition)
-                + ", descriptorOffset=0x" + Long.toHexString(descriptorOffset)
-                + ", rootSector=" + rootSector + ", rootSize=" + rootSize
-                + ", rootOffset=0x" + Long.toHexString(rootOffset)
-                + ". This usually means the selected disc layout/partition base is wrong or the image has an unsupported layout.");
+        // Rebuilt XISO images can place the descriptor at byte zero.
+        if (selected == null && testedHeaders.add(0L)) {
+            selected = probeDescriptor(0L, 0L);
         }
+
+        // Fallback: locate the descriptor at sector boundaries throughout the
+        // image. This covers XGD2 dumps whose game-partition offset is variable.
+        if (selected == null) {
+            final int chunkBytes = 4 * 1024 * 1024;
+            long scanOffset = 0;
+            while (scanOffset + SECTOR <= imageSize && selected == null) {
+                int length = (int) Math.min((long) chunkBytes, imageSize - scanOffset);
+                length -= length % SECTOR;
+                if (length < SECTOR) break;
+                ByteBuffer chunk = read(scanOffset, length);
+                for (int local = 0; local + SECTOR <= length; local += SECTOR) {
+                    long header = scanOffset + local;
+                    if (testedHeaders.contains(header)) continue;
+                    if (!matchesMagic(chunk, local)) continue;
+                    testedHeaders.add(header);
+                    long base = header >= 32L * SECTOR ? header - 32L * SECTOR : 0L;
+                    DescriptorCandidate candidate = probeDescriptor(header, base);
+                    if (candidate != null) {
+                        selected = candidate;
+                        break;
+                    }
+                    rejectedDescriptor = "signature at 0x" + Long.toHexString(header)
+                        + " did not lead to a plausible root directory table";
+                }
+                scanOffset += length;
+            }
+        }
+
+        if (selected == null) {
+            throw new IOException("No usable XDVDFS volume descriptor/root directory found. "
+                + "Checked common Xbox layouts and scanned sector-aligned descriptor positions"
+                + (rejectedDescriptor == null ? "." : "; last rejected candidate: " + rejectedDescriptor));
+        }
+
+        this.partition = selected.partition;
+        this.descriptorOffset = selected.descriptorOffset;
+        this.rootSector = selected.rootSector;
+        this.rootSize = selected.rootSize;
+    }
+
+    private boolean matchesMagic(ByteBuffer data, int offset) {
+        if (offset < 0 || offset + MAGIC.length > data.limit()) return false;
+        for (int i = 0; i < MAGIC.length; ++i)
+            if (data.get(offset + i) != MAGIC[i]) return false;
+        return true;
+    }
+
+    private boolean hasMagicAt(long offset) throws IOException {
+        if (!rangeInsideImage(offset, MAGIC.length)) return false;
+        return matchesMagic(read(offset, MAGIC.length), 0);
+    }
+
+    private DescriptorCandidate probeDescriptor(long header, long base) throws IOException {
+        if (!rangeInsideImage(header, SECTOR)) return null;
+        ByteBuffer b = read(header, SECTOR);
+        if (!matchesMagic(b, 0)) return null;
+        for (int i = 0; i < MAGIC.length; ++i)
+            if (b.get(0x7EC + i) != MAGIC[i]) return null;
+
+        long candidateRootSector = b.getInt(20) & 0xFFFFFFFFL;
+        long candidateRootSize = b.getInt(24) & 0xFFFFFFFFL;
+        if (candidateRootSize == 0 || (candidateRootSize % SECTOR) != 0
+                || candidateRootSize > MAX_DIRECTORY_BYTES) return null;
+
+        long candidateRootOffset;
+        try {
+            candidateRootOffset = Math.addExact(base,
+                Math.multiplyExact(candidateRootSector, (long) SECTOR));
+        } catch (ArithmeticException overflow) { return null; }
+        if (!rangeInsideImage(candidateRootOffset, candidateRootSize)
+                || candidateRootSize < 14) return null;
+
+        // Do not accept a descriptor merely because its two signatures match.
+        // The first root node must look like a real XDVDFS directory entry.
+        ByteBuffer root = read(candidateRootOffset, 14);
+        boolean allZero = true;
+        boolean allFF = true;
+        for (int i = 0; i < root.limit(); ++i) {
+            allZero &= root.get(i) == 0;
+            allFF &= (root.get(i) & 0xFF) == 0xFF;
+        }
+        if (allZero || allFF) return null;
+
+        int left = root.getShort(0) & 0xFFFF;
+        int right = root.getShort(2) & 0xFFFF;
+        long startSector = root.getInt(4) & 0xFFFFFFFFL;
+        long dataSize = root.getInt(8) & 0xFFFFFFFFL;
+        int nameLength = root.get(13) & 0xFF;
+        if (nameLength == 0 || 14L + nameLength > candidateRootSize) return null;
+        if ((left != 0 && left != 0xFFFF && (long) left * 4 + 14 > candidateRootSize)
+                || (right != 0 && right != 0xFFFF && (long) right * 4 + 14 > candidateRootSize))
+            return null;
+
+        ByteBuffer name = read(candidateRootOffset + 14, nameLength);
+        for (int i = 0; i < nameLength; ++i) {
+            int ch = name.get(i) & 0xFF;
+            if (ch < 0x20 || ch == 0x7F || ch == '/' || ch == '\\' || ch == 0)
+                return null;
+        }
+
+        // Check that the first entry's data range is plausible too. Directory
+        // entries may have zero length; otherwise they must remain in the image.
+        if (dataSize != 0) {
+            long dataOffset;
+            try { dataOffset = Math.addExact(base, Math.multiplyExact(startSector, (long) SECTOR)); }
+            catch (ArithmeticException overflow) { return null; }
+            if (!rangeInsideImage(dataOffset, dataSize)) return null;
+        }
+        return new DescriptorCandidate(base, header, candidateRootSector, candidateRootSize);
     }
 
     private boolean rangeInsideImage(long position, long length) {
