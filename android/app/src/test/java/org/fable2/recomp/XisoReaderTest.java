@@ -48,6 +48,53 @@ public class XisoReaderTest {
     }
 
     @Test
+    public void scansForVariablePartitionWhenPreferredDescriptorHasEmptyRoot() throws Exception {
+        byte[] image = new byte[256 * SECTOR];
+        java.util.Arrays.fill(image, (byte) 0xFF);
+        ByteBuffer data = ByteBuffer.wrap(image).order(ByteOrder.LITTLE_ENDIAN);
+
+        // False but correctly signed descriptor at the common raw-XISO location.
+        int falseHeader = 32 * SECTOR;
+        data.position(falseHeader);
+        data.put(MAGIC);
+        data.putInt(falseHeader + 20, 40);
+        data.putInt(falseHeader + 24, SECTOR);
+        data.position(falseHeader + 0x7EC);
+        data.put(MAGIC);
+        java.util.Arrays.fill(image, 40 * SECTOR, 41 * SECTOR, (byte) 0);
+
+        // Actual XDVDFS partition starts at sector 100, an offset not in the
+        // fixed-layout list. Its descriptor is at partition + sector 32.
+        int partitionBase = 100 * SECTOR;
+        int header = partitionBase + 32 * SECTOR;
+        data.position(header);
+        data.put(MAGIC);
+        data.putInt(header + 20, 40);
+        data.putInt(header + 24, SECTOR);
+        data.position(header + 0x7EC);
+        data.put(MAGIC);
+
+        int root = partitionBase + 40 * SECTOR;
+        data.putShort(root, (short) 0xFFFF);
+        data.putShort(root + 2, (short) 0xFFFF);
+        data.putInt(root + 4, 50);
+        data.putInt(root + 8, 3);
+        data.put(root + 12, (byte) 0x20);
+        byte[] name = "default.xex".getBytes(StandardCharsets.US_ASCII);
+        data.put(root + 13, (byte) name.length);
+        for (int i = 0; i < name.length; i++) image[root + 14 + i] = name[i];
+
+        Path file = Files.write(Files.createTempFile("fabledroid-xiso-variable-", ".iso"), image);
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            List<XisoReader.Entry> entries = new XisoReader(channel).list();
+            assertEquals(1, entries.size());
+            assertEquals("default.xex", entries.get(0).path);
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
     public void leafEntryWithFfffChildPointersIsReadAsAFile() throws Exception {
         Path image = makeImage("default.xex".getBytes(StandardCharsets.US_ASCII), 50, 3, false);
         try (FileChannel channel = FileChannel.open(image, StandardOpenOption.READ)) {
