@@ -30,6 +30,8 @@ public class XisoReaderTest {
         descriptor.put(MAGIC);
         descriptor.putInt(descriptorOffset + 20, 40);
         descriptor.putInt(descriptorOffset + 24, SECTOR);
+        descriptor.position(descriptorOffset + 0x7EC);
+        descriptor.put(MAGIC);
 
         int directoryOffset = 40 * SECTOR;
         ByteBuffer directory = ByteBuffer.wrap(image).order(ByteOrder.LITTLE_ENDIAN);
