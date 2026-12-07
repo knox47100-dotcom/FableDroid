@@ -386,16 +386,43 @@ public final class LauncherActivity extends Activity {
         } catch (Exception e) { return "READ_ERROR:" + e.getClass().getSimpleName(); }
     }
 
-    private static String isoReadDiagnostics(FileChannel channel, long start, long length, long statSize) {
-        long descriptor = start + 0xFDA0000L;
-        long root = start + 0xE99CF800L;
-        long xex = start + 0xE99D0000L;
+    private String independentHexAt(Uri uri, long offset, int length) {
+        try (AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (afd == null) return "OPEN_FAILED";
+            try (FileInputStream input = new FileInputStream(afd.getFileDescriptor());
+                 FileChannel independent = input.getChannel()) {
+                long absolute = Math.addExact(afd.getStartOffset(), offset);
+                if (offset < 0 || length < 0 || absolute > independent.size()
+                        || length > independent.size() - absolute) return "OUT_OF_RANGE";
+                ByteBuffer b = ByteBuffer.allocate(length);
+                independent.position(absolute);
+                while (b.hasRemaining()) {
+                    int n = independent.read(b);
+                    if (n < 0) return "SHORT_READ";
+                    if (n == 0) return "NO_PROGRESS";
+                }
+                StringBuilder out = new StringBuilder();
+                for (int i = 0; i < length; ++i) {
+                    if (i != 0) out.append(' ');
+                    out.append(String.format("%02X", b.array()[i] & 0xFF));
+                }
+                return out.toString();
+            }
+        } catch (Exception e) { return "READ_ERROR:" + e.getClass().getSimpleName() + ":" + e.getMessage(); }
+    }
+
+    private String isoReadDiagnostics(Uri uri, FileChannel channel, long start, long length, long statSize) {
+        long descriptor = 0xFDA0000L;
+        long root = 0xE99CF800L;
+        long xex = 0xE99D0000L;
         return " [ISO diagnostic: pfdSize=" + statSize + ", channelSize=" + channelSize(channel)
             + ", afdStart=" + start + ", afdLength=" + length
-            + ", descriptor=" + hexAt(channel, descriptor, 24)
-            + ", descriptorTail=" + hexAt(channel, descriptor + 0x7EC, 20)
-            + ", root=" + hexAt(channel, root, 32)
-            + ", default.xex=" + hexAt(channel, xex, 32) + "]";
+            + ", descriptor=" + hexAt(channel, start + descriptor, 24)
+            + ", rootOriginal=" + hexAt(channel, start + root, 32)
+            + ", rootReopened=" + independentHexAt(uri, root, 32)
+            + ", beforeRoot=" + independentHexAt(uri, root - 0x800, 32)
+            + ", afterRoot=" + independentHexAt(uri, root + 0x800, 32)
+            + ", defaultXexReopened=" + independentHexAt(uri, xex, 32) + "]";
     }
 
     private static long channelSize(FileChannel channel) {
@@ -419,7 +446,7 @@ public final class LauncherActivity extends Activity {
                 try { reader = new XisoReader(channel, start, imageLength); }
                 catch (IOException e) {
                     throw new IOException(e.getMessage()
-                        + isoReadDiagnostics(channel, start, imageLength, pfd.getStatSize()));
+                        + isoReadDiagnostics(uri, channel, start, imageLength, pfd.getStatSize()));
                 }
             List<XisoReader.Entry> entries = reader.list();
             long total = 0;
