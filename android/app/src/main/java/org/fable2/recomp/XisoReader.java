@@ -226,10 +226,14 @@ final class XisoReader {
         if (position < 0 || length < 0) throw new IOException("Invalid image read range");
         requireImageRange(position, length, "Image read");
         ByteBuffer b = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
-        while (b.hasRemaining()) {
-            int n = channel.read(b, sourceOffset + position + b.position());
-            if (n < 0) throw new IOException("Disc image is truncated at 0x" + Long.toHexString(position + b.position()));
-            if (n == 0) throw new IOException("Disc image read made no progress at 0x" + Long.toHexString(position + b.position()));
+        long absolute = Math.addExact(sourceOffset, position);
+        synchronized (channel) {
+            channel.position(absolute);
+            while (b.hasRemaining()) {
+                int n = channel.read(b);
+                if (n < 0) throw new IOException("Disc image is truncated at 0x" + Long.toHexString(position + b.position()));
+                if (n == 0) throw new IOException("Disc image read made no progress at 0x" + Long.toHexString(position + b.position()));
+            }
         }
         b.flip();
         return b;
@@ -376,7 +380,11 @@ final class XisoReader {
             while (done < entry.size) {
                 b.clear();
                 b.limit((int) Math.min(buffer.length, entry.size - done));
-                int n = channel.read(b, sourceOffset + entry.offset + done);
+                int n;
+                synchronized (channel) {
+                    channel.position(Math.addExact(sourceOffset, Math.addExact(entry.offset, done)));
+                    n = channel.read(b);
+                }
                 if (n < 0) throw new IOException("Disc image is truncated at " + entry.path);
                 if (n == 0) throw new IOException("Disc image read made no progress at " + entry.path);
                 dest.write(buffer, 0, n);
