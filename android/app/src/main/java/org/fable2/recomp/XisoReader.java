@@ -166,8 +166,7 @@ final class XisoReader {
             byte[] nameBytes = new byte[nameLength];
             for (int i = 0; i < nameLength; ++i) nameBytes[i] = dir.get(offset + 14 + i);
             String name = new String(nameBytes, StandardCharsets.ISO_8859_1);
-            if (name.isEmpty() || name.equals(".") || name.equals("..")
-                || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0) {
+            if (name.isEmpty() || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0) {
                 throw new IOException("Invalid XDVDFS name in directory '" + prefix + "'"
                     + " at table byte offset 0x" + Integer.toHexString(offset)
                     + " (sector=" + sector + ", nameLength=" + nameLength
@@ -177,15 +176,20 @@ final class XisoReader {
                     + ", name='" + printable(name) + "', raw=" + hex(nameBytes) + ")");
             }
 
-            boolean directory = (attributes & ATTRIBUTE_DIRECTORY) != 0;
-            long dataOffset = sectorOffset(start, "entry '" + prefix + name + "'");
-            if (length != 0) requireImageRange(dataOffset, length, "Entry '" + prefix + name + "'");
-            String path = prefix + name;
-            out.add(new Entry(path, dataOffset, directory ? 0 : length, directory));
-            if (out.size() > MAX_ENTRIES) throw new IOException("XDVDFS contains more than " + MAX_ENTRIES + " entries");
-            if (directory && length != 0) {
-                subdirectories.add(new long[] { start, length });
-                subdirectoryNames.add(path + "/");
+            // A few XDVDFS images contain POSIX-style dot records. They are
+            // metadata, not paths to extract; still walk their sibling links.
+            boolean dotRecord = name.equals(".") || name.equals("..");
+            if (!dotRecord) {
+                boolean directory = (attributes & ATTRIBUTE_DIRECTORY) != 0;
+                long dataOffset = sectorOffset(start, "entry '" + prefix + name + "'");
+                if (length != 0) requireImageRange(dataOffset, length, "Entry '" + prefix + name + "'");
+                String path = prefix + name;
+                out.add(new Entry(path, dataOffset, directory ? 0 : length, directory));
+                if (out.size() > MAX_ENTRIES) throw new IOException("XDVDFS contains more than " + MAX_ENTRIES + " entries");
+                if (directory && length != 0) {
+                    subdirectories.add(new long[] { start, length });
+                    subdirectoryNames.add(path + "/");
+                }
             }
 
             if (left != 0 && left != 0xFFFF) {
