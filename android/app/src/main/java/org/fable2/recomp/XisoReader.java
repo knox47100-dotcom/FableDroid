@@ -169,16 +169,20 @@ final class XisoReader {
         long startSector = root.getInt(4) & 0xFFFFFFFFL;
         long dataSize = root.getInt(8) & 0xFFFFFFFFL;
         int nameLength = root.get(13) & 0xFF;
-        if (nameLength == 0 || 14L + nameLength > candidateRootSize) return null;
+        // Keep empty names for the detailed parser diagnostic: this can be a
+        // genuinely malformed root node, not necessarily a false descriptor.
+        if (nameLength != 0 && 14L + nameLength > candidateRootSize) return null;
         if ((left != 0 && left != 0xFFFF && (long) left * 4 + 14 > candidateRootSize)
                 || (right != 0 && right != 0xFFFF && (long) right * 4 + 14 > candidateRootSize))
             return null;
 
-        ByteBuffer name = read(candidateRootOffset + 14, nameLength);
-        for (int i = 0; i < nameLength; ++i) {
-            int ch = name.get(i) & 0xFF;
-            if (ch < 0x20 || ch == 0x7F || ch == '/' || ch == '\\' || ch == 0)
-                return null;
+        if (nameLength != 0) {
+            ByteBuffer name = read(candidateRootOffset + 14, nameLength);
+            for (int i = 0; i < nameLength; ++i) {
+                int ch = name.get(i) & 0xFF;
+                if (ch < 0x20 || ch == 0x7F || ch == '/' || ch == '\\' || ch == 0)
+                    return null;
+            }
         }
 
         // Check that the first entry's data range is plausible too. Directory
