@@ -18,7 +18,7 @@ import java.util.List;
 final class XisoReader {
     static final int SECTOR = 2048;
     private static final byte[] MAGIC = "MICROSOFT*XBOX*MEDIA".getBytes(StandardCharsets.US_ASCII);
-    private static final long[] PARTITIONS = { 0L, 0xFD90000L, 0x89D80000L, 0x2080000L, 0x18300000L };
+    private static final long[] PARTITIONS = { 0L, 0xFD90000L, 0x2080000L, 0x89D80000L, 0x18300000L };
     private static final int ATTRIBUTE_DIRECTORY = 0x10;
     private static final int MAX_DIRECTORY_BYTES = 64 << 20;
     private static final int MAX_ENTRIES = 1_000_000;
@@ -41,39 +41,81 @@ final class XisoReader {
     private final FileChannel channel;
     private final long imageSize;
     private final long partition;
+    private final long descriptorOffset;
     private final long rootSector, rootSize;
 
     XisoReader(FileChannel channel) throws IOException {
         this.channel = channel;
         this.imageSize = channel.size();
         long foundPartition = -1;
+        long foundDescriptorOffset = -1;
         long foundRootSector = 0;
         long foundRootSize = 0;
+        String rejectedDescriptor = null;
 
         for (long candidate : PARTITIONS) {
             long header;
             try { header = Math.addExact(candidate, 32L * SECTOR); }
             catch (ArithmeticException overflow) { continue; }
             if (!rangeInsideImage(header, SECTOR)) continue;
-            ByteBuffer b = read(header, 28);
+            ByteBuffer b = read(header, SECTOR);
             boolean match = true;
             for (int i = 0; i < MAGIC.length && match; ++i) match = b.get(i) == MAGIC[i];
             if (!match) continue;
+            boolean trailingMagic = true;
+            for (int i = 0; i < MAGIC.length && trailingMagic; ++i)
+                trailingMagic = b.get(0x7EC + i) == MAGIC[i];
+            if (!trailingMagic) {
+                rejectedDescriptor = "signature at 0x" + Long.toHexString(header)
+                    + " has no matching trailing XDVDFS signature at +0x7EC";
+                continue;
+            }
+            long candidateRootSector = b.getInt(20) & 0xFFFFFFFFL;
+            long candidateRootSize = b.getInt(24) & 0xFFFFFFFFL;
+            if (candidateRootSize == 0 || (candidateRootSize % SECTOR) != 0
+                    || candidateRootSize > MAX_DIRECTORY_BYTES) {
+                rejectedDescriptor = "descriptor at 0x" + Long.toHexString(header)
+                    + " has implausible root table size " + candidateRootSize;
+                continue;
+            }
+            long candidateRootOffset;
+            try { candidateRootOffset = Math.addExact(candidate,
+                    Math.multiplyExact(candidateRootSector, (long) SECTOR)); }
+            catch (ArithmeticException overflow) {
+                rejectedDescriptor = "root sector overflows image offset at descriptor 0x" + Long.toHexString(header);
+                continue;
+            }
+            if (!rangeInsideImage(candidateRootOffset, candidateRootSize)) {
+                rejectedDescriptor = "root table is outside image: partition=0x" + Long.toHexString(candidate)
+                    + ", rootSector=" + candidateRootSector + ", rootSize=" + candidateRootSize
+                    + ", rootOffset=0x" + Long.toHexString(candidateRootOffset);
+                continue;
+            }
             foundPartition = candidate;
-            foundRootSector = b.getInt(20) & 0xFFFFFFFFL;
-            foundRootSize = b.getInt(24) & 0xFFFFFFFFL;
+            foundDescriptorOffset = header;
+            foundRootSector = candidateRootSector;
+            foundRootSize = candidateRootSize;
             break;
         }
-        if (foundPartition < 0) throw new IOException("Not an Xbox disc image: XDVDFS volume descriptor not found");
+        if (foundPartition < 0) throw new IOException("No valid XDVDFS volume descriptor found at known game-partition offsets"
+            + (rejectedDescriptor == null ? "" : "; rejected candidate: " + rejectedDescriptor));
         this.partition = foundPartition;
+        this.descriptorOffset = foundDescriptorOffset;
         this.rootSector = foundRootSector;
         this.rootSize = foundRootSize;
 
         if (rootSize != 0) {
             long rootOffset = sectorOffset(rootSector, "root directory");
             requireImageRange(rootOffset, rootSize, "root directory table");
-            if (rootSize > MAX_DIRECTORY_BYTES)
-                throw new IOException("Root directory table is too large: " + rootSize + " bytes");
+            ByteBuffer rootProbe = read(rootOffset, (int) Math.min(16L, rootSize));
+            boolean allZero = true;
+            for (int i = 0; i < rootProbe.limit(); ++i) allZero &= rootProbe.get(i) == 0;
+            if (allZero) throw new IOException("XDVDFS descriptor found but root directory table is zero-filled: "
+                + "partition=0x" + Long.toHexString(partition)
+                + ", descriptorOffset=0x" + Long.toHexString(descriptorOffset)
+                + ", rootSector=" + rootSector + ", rootSize=" + rootSize
+                + ", rootOffset=0x" + Long.toHexString(rootOffset)
+                + ". This usually means the selected disc layout/partition base is wrong or the image has an unsupported layout.");
         }
     }
 
