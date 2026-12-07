@@ -471,6 +471,7 @@ public final class LauncherActivity extends Activity {
                 done[0] += e.size;
                 showProgress("Installing game files…", done[0], totalBytes);
             }
+            }
         }
     }
 
