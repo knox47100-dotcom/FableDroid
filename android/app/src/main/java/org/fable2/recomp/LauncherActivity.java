@@ -2,6 +2,7 @@ package org.fable2.recomp;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -366,15 +367,59 @@ public final class LauncherActivity extends Activity {
         if (f.exists() && !f.delete()) throw new IOException("Cannot delete " + f.getName());
     }
 
-    private void importIso(Uri uri, File target) throws IOException {
-        try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
-             FileInputStream stream = new FileInputStream(pfd.getFileDescriptor());
-             FileChannel channel = stream.getChannel()) {
-            XisoReader reader;
-            try { reader = new XisoReader(channel); }
-            catch (IOException e) {
-                throw new IOException(e.getMessage() + ". If the ISO is on cloud or network storage, copy it to the device first");
+    private static String hexAt(FileChannel channel, long offset, int length) {
+        try {
+            if (offset < 0 || length < 0 || offset > channel.size() || length > channel.size() - offset)
+                return "OUT_OF_RANGE";
+            ByteBuffer b = ByteBuffer.allocate(length);
+            while (b.hasRemaining()) {
+                int n = channel.read(b, offset + b.position());
+                if (n <= 0) return "SHORT_READ";
             }
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < length; ++i) {
+                if (i != 0) out.append(' ');
+                out.append(String.format("%02X", b.array()[i] & 0xFF));
+            }
+            return out.toString();
+        } catch (Exception e) { return "READ_ERROR:" + e.getClass().getSimpleName(); }
+    }
+
+    private static String isoReadDiagnostics(FileChannel channel, long start, long length, long statSize) {
+        long descriptor = start + 0xFDA0000L;
+        long root = start + 0xE99CF800L;
+        long xex = start + 0xE99D0000L;
+        return " [ISO diagnostic: pfdSize=" + statSize + ", channelSize=" + channelSize(channel)
+            + ", afdStart=" + start + ", afdLength=" + length
+            + ", descriptor=" + hexAt(channel, descriptor, 24)
+            + ", descriptorTail=" + hexAt(channel, descriptor + 0x7EC, 20)
+            + ", root=" + hexAt(channel, root, 32)
+            + ", default.xex=" + hexAt(channel, xex, 32) + "]";
+    }
+
+    private static long channelSize(FileChannel channel) {
+        try { return channel.size(); } catch (IOException e) { return -1; }
+    }
+
+    private void importIso(Uri uri, File target) throws IOException {
+        try (AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (afd == null) throw new IOException("Android could not open the selected ISO");
+            ParcelFileDescriptor pfd = afd.getParcelFileDescriptor();
+            FileInputStream stream = new FileInputStream(pfd.getFileDescriptor());
+            try (FileChannel channel = stream.getChannel()) {
+                long start = afd.getStartOffset();
+                long declaredLength = afd.getLength();
+                long imageLength = declaredLength >= 0 ? declaredLength : channel.size() - start;
+                if (start < 0 || imageLength <= 0 || start > channel.size()
+                        || imageLength > channel.size() - start)
+                    throw new IOException("Invalid Android document range: start=" + start
+                        + ", length=" + imageLength + ", channelSize=" + channel.size());
+                XisoReader reader;
+                try { reader = new XisoReader(channel, start, imageLength); }
+                catch (IOException e) {
+                    throw new IOException(e.getMessage()
+                        + isoReadDiagnostics(channel, start, imageLength, pfd.getStatSize()));
+                }
             List<XisoReader.Entry> entries = reader.list();
             long total = 0;
             for (XisoReader.Entry e : entries) if (!skipped(e.path)) total += e.size;
