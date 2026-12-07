@@ -40,6 +40,7 @@ final class XisoReader {
 
     private final FileChannel channel;
     private final long imageSize;
+    private final long sourceOffset;
     private final long partition;
     private final long descriptorOffset;
     private final long rootSector, rootSize;
@@ -55,8 +56,18 @@ final class XisoReader {
     }
 
     XisoReader(FileChannel channel) throws IOException {
+        this(channel, 0L, channel.size());
+    }
+
+    /** Reads a bounded image region inside an Android AssetFileDescriptor. */
+    XisoReader(FileChannel channel, long sourceOffset, long imageLength) throws IOException {
+        if (sourceOffset < 0 || imageLength <= 0 || sourceOffset > channel.size()
+                || imageLength > channel.size() - sourceOffset)
+            throw new IOException("Invalid XISO source range (start=" + sourceOffset
+                + ", length=" + imageLength + ", channelSize=" + channel.size() + ")");
         this.channel = channel;
-        this.imageSize = channel.size();
+        this.sourceOffset = sourceOffset;
+        this.imageSize = imageLength;
 
         DescriptorCandidate selected = null;
         String rejectedDescriptor = null;
@@ -216,7 +227,7 @@ final class XisoReader {
         requireImageRange(position, length, "Image read");
         ByteBuffer b = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
         while (b.hasRemaining()) {
-            int n = channel.read(b, position + b.position());
+            int n = channel.read(b, sourceOffset + position + b.position());
             if (n < 0) throw new IOException("Disc image is truncated at 0x" + Long.toHexString(position + b.position()));
             if (n == 0) throw new IOException("Disc image read made no progress at 0x" + Long.toHexString(position + b.position()));
         }
@@ -365,7 +376,7 @@ final class XisoReader {
             while (done < entry.size) {
                 b.clear();
                 b.limit((int) Math.min(buffer.length, entry.size - done));
-                int n = channel.read(b, entry.offset + done);
+                int n = channel.read(b, sourceOffset + entry.offset + done);
                 if (n < 0) throw new IOException("Disc image is truncated at " + entry.path);
                 if (n == 0) throw new IOException("Disc image read made no progress at " + entry.path);
                 dest.write(buffer, 0, n);
